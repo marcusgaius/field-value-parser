@@ -1,5 +1,10 @@
 # Release Notes for Field Value Parser
 
+## 1.3.1 - 2026-12-02
+
+### Fixed
+- `Services\Pages::getSourceKeys()` returns `productType:{uid}` for Craft Commerce products, which had no source keys. Commerce stays optional.
+
 ## 1.3.0 - 2026-12-02
 
 ### Added

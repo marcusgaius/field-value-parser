@@ -10,6 +10,7 @@ use craft\base\{
 	ElementInterface,
 	NestedElementInterface,
 };
+use craft\commerce\elements\Product;
 use craft\db\{
 	Query,
 	Table,
@@ -153,7 +154,8 @@ class Pages extends Component
 	}
 
 	/**
-	 * @return string[] The keys of the element sources the element belongs to, e.g. `section:{uid}`
+	 * @return string[] The keys of the element sources the element belongs to, e.g. `section:{uid}`, or `productType:{uid}`
+	 * for Commerce products
 	 */
 	public function getSourceKeys(ElementInterface $element): array
 	{
@@ -163,6 +165,8 @@ class Pages extends Component
 			$element instanceof Tag => ["taggroup:{$element->getGroup()->uid}"],
 			$element instanceof Asset => ["volume:{$element->getVolume()->uid}"],
 			$element instanceof User => array_map(fn($group): string => "group:$group->uid", $element->getGroups()),
+			// Commerce is optional, and `instanceof` a class that isn't installed is just false
+			$element instanceof Product => ["productType:{$element->getType()->uid}"],
 			default => [],
 		};
 
