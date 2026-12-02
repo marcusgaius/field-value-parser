@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace MarcusGaius\FieldValueParser\Services;
 
+use Closure;
 use Craft;
 use craft\base\{
 	Component,
@@ -40,9 +41,10 @@ class Pages extends Component
 	/**
 	 * Returns the pages whose searchable content includes the element's, in every site the element shares a searchable value with
 	 *
+	 * @param (Closure(ElementInterface): bool)|null $isPage Decides which elements are pages instead of [[isPage()]]
 	 * @return array<int, array<int, ElementInterface>> Indexed by site ID, then by element ID
 	 */
-	public function getAffectedPages(ElementInterface $element): array
+	public function getAffectedPages(ElementInterface $element, ?Closure $isPage = null): array
 	{
 		$module = FieldValueParser::getInstance();
 		$sites = $module->getSites();
@@ -61,7 +63,7 @@ class Pages extends Component
 				: Craft::$app->getElements()->getElementById((int)$element->id, $element::class, $siteId, ['status' => null]);
 			if (!$siteElement) continue;
 
-			$sitePages = $this->getPages($siteElement);
+			$sitePages = $this->getPages($siteElement, $isPage);
 			if (!empty($sitePages)) $pages[$siteId] = $sitePages;
 		}
 
@@ -69,17 +71,25 @@ class Pages extends Component
 	}
 
 	/**
-	 * Returns the pages whose searchable content includes the element's, in the element's site: the elements with URIs found going up
+	 * Returns the pages whose searchable content includes the element's, in the element's site: the pages found going up
 	 * from the element through the owners of nested elements, however deeply they're nested, and through the elements relating to it,
-	 * as many relations up as the relation depth allows, without going in circles. The element is one of them if it has a URI.
+	 * as many relations up as the relation depth allows, without going in circles. The element is one of them if it's a page.
 	 *
+	 * @param (Closure(ElementInterface): bool)|null $isPage Decides which elements are pages instead of [[isPage()]]
 	 * @return array<int, ElementInterface> Indexed by ID
 	 */
-	public function getPages(ElementInterface $element): array
+	public function getPages(ElementInterface $element, ?Closure $isPage = null): array
 	{
 		$pages = [];
 		$relationDepths = [];
-		$this->collectPages($element, 0, FieldValueParser::getInstance()->getSettings()->getRelationDepthLimit(), $relationDepths, $pages);
+		$this->collectPages(
+			$element,
+			0,
+			FieldValueParser::getInstance()->getSettings()->getRelationDepthLimit(),
+			$isPage ?? $this->isPage(...),
+			$relationDepths,
+			$pages,
+		);
 
 		if ($this->hasEventHandlers(self::EVENT_RESOLVE_PAGES)) {
 			$event = new ResolvePagesEvent([
@@ -91,6 +101,14 @@ class Pages extends Component
 		}
 
 		return $pages;
+	}
+
+	/**
+	 * Whether the element is a page: an element with a URL in its site
+	 */
+	public function isPage(ElementInterface $element): bool
+	{
+		return $element::hasUris() && $element->getUrl() !== null;
 	}
 
 	/**
@@ -162,17 +180,18 @@ class Pages extends Component
 
 	/**
 	 * @param int|null $limit How many relations up relating elements are followed, `null` for none
+	 * @param Closure(ElementInterface): bool $isPage
 	 * @param array<string, int> $relationDepths The fewest relations each element was reached through, so elements reached again
 	 * through fewer relations are followed further, and elements reached through as many or more aren't followed again
 	 * @param array<int, ElementInterface> $pages
 	 */
-	private function collectPages(ElementInterface $element, int $relationDepth, ?int $limit, array &$relationDepths, array &$pages): void
+	private function collectPages(ElementInterface $element, int $relationDepth, ?int $limit, Closure $isPage, array &$relationDepths, array &$pages): void
 	{
 		$key = "$element->id:$element->siteId";
 		if (isset($relationDepths[$key]) && $relationDepths[$key] <= $relationDepth) return;
 		$relationDepths[$key] = $relationDepth;
 
-		if ($element::hasUris() && $element->getUrl() !== null) {
+		if ($isPage($element)) {
 			$pages[(int)$element->id] = $element;
 		}
 
@@ -184,13 +203,13 @@ class Pages extends Component
 				$owner = null;
 			}
 
-			if ($owner) $this->collectPages($owner, $relationDepth, $limit, $relationDepths, $pages);
+			if ($owner) $this->collectPages($owner, $relationDepth, $limit, $isPage, $relationDepths, $pages);
 		}
 
 		if ($limit === null || $relationDepth >= $limit) return;
 
 		foreach ($this->getRelatingElements($element) as $relatingElement) {
-			$this->collectPages($relatingElement, $relationDepth + 1, $limit, $relationDepths, $pages);
+			$this->collectPages($relatingElement, $relationDepth + 1, $limit, $isPage, $relationDepths, $pages);
 		}
 	}
 }

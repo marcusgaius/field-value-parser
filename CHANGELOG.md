@@ -1,5 +1,11 @@
 # Release Notes for Field Value Parser
 
+## 1.3.0 - 2026-12-02
+
+### Added
+- `Services\Pages::isPage()`, whether an element is a page: an element with a URL in its site.
+- `Services\Pages::getPages()` and `getAffectedPages()` take an optional `$isPage` closure deciding which elements are pages, in place of `isPage()`.
+
 ## 1.2.0 - 2026-10-23
 
 ### Changed
